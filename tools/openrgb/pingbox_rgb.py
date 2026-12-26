@@ -313,11 +313,14 @@ def listen(cfg, ctrl):
         try:
             # ntfy sends a keepalive every 45 s
             with requests.get(url, params={"since": last_time}, stream=True,
+                              headers={"Accept-Encoding": "identity"},
                               timeout=(10, 60)) as resp:
                 resp.raise_for_status()
                 print(f"[ntfy] listening on topic '{g['topic']}'")
                 backoff = 1
-                for line in resp.iter_lines():
+                # chunk_size=1: the default waits for 512 bytes on some streams,
+                # which holds a notification back until the next keepalive.
+                for line in resp.iter_lines(chunk_size=1):
                     if not line:
                         continue
                     msg = json.loads(line)
