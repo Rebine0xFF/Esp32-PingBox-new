@@ -70,6 +70,7 @@ to do
 | 4 | Jittery servo | Library and framework mismatch | Raw PWM |
 | 5 | Random resets | Servo powered through a weak path | Wire it to the source |
 | 6 | **Failed notifications** | **A loop that never slept** | **`delay(1);`** |
+| 7 | Late PC lighting | Stream read in blocks too large | `chunk_size=1` |
 
 ### 1. The expansion board that smoked
 The listing promised up to 16 V. The board disagreed. Its linear regulator had to burn off the difference between 12 V and 5 V as heat, and gave up. The ESP32 then stopped booting from anything but a PC: a multimeter showed about 4.8 V on its **3.3 V** pin. Its regulator had died too.
@@ -109,6 +110,13 @@ The exact mechanism was never proven; contention between the two cores is the be
 
 **Epilogue:** a later commit removed the line by accident. The failures came back. It now has a large comment asking nobody to touch it.
 
+### 7. The lights that came late
+The PC lighting could react almost a minute after the call. OpenRGB looked guilty, so the script was made to print two timings. The first frame left in 0.0 s, but the message itself arrived 14 to 50 s late.
+
+The script was reading the ntfy stream in 512-byte blocks. A small notification could wait in the buffer until more data pushed it out, such as the keepalive ntfy sends every 45 s.
+
+**Fix:** read the stream as it arrives (`chunk_size=1`) and ask for no compression.
+
 ### Also worth knowing
 - **Time sync took 2 to 27 s.** The built-in SNTP client could not be tuned (precompiled), so a small non-blocking NTP client replaced it.
 - **Discord became [ntfy](https://ntfy.sh).** Delayed delivery lets the server hold the meal reminder, and polling disappeared. The old version lives in the `legacy-discord-notifier` tag.
@@ -143,11 +151,11 @@ Inputs connect to ground and use internal pull-ups. Keep the encoder on 3.3 V. D
 
 ## Panel design
 
-<div align="center"><img src="design/panel_design_docs.png" alt="Panel artwork" width="600"></div>
+<div align="center"><img src="design/panel_design_docs.png" alt="Panel artwork" width="500"></div>
 
 Printed artwork under clear binder covers, held in place by the buttons' own collars. Much easier to cut than plexiglass.
 
-Files: [PDF with cut dimensions](design/panel_design.pdf) · [editable source](design/panel_design.pptx) · screen layouts made with [Lopaka](https://lopaka.app/editor/37020/76664).
+Files: [PDF with cut dimensions](design/panel_design.pdf) · [editable source](design/panel_design.pptx) · screen layouts made with Lopaka : [[1]](https://lopaka.app/gallery/37020/76664) [[2]](https://lopaka.app/gallery/50851/102560)
 
 Flag travel: [Desmos calculation](https://www.desmos.com/calculator/7kduptaq1a).
 

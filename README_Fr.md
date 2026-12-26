@@ -70,6 +70,7 @@ L'appareil et ses messages sont en français.
 | 4 | Servo saccadé | Bibliothèque inadaptée au framework | PWM direct |
 | 5 | Redémarrages | Servo alimenté par un chemin fragile | Le câbler à la source |
 | 6 | **Notifications en échec** | **Une boucle qui ne dormait jamais** | **`delay(1);`** |
+| 7 | Lumières du PC en retard | Flux lu par blocs trop grands | `chunk_size=1` |
 
 ### 1. La carte d'extension qui fumait
 L'annonce promettait jusqu'à 16 V. La carte n'était pas d'accord. Son régulateur linéaire devait dissiper en chaleur l'écart entre 12 V et 5 V, et a rendu l'âme. L'ESP32 ne démarrait ensuite plus que sur un PC : le multimètre affichait environ 4,8 V sur sa broche **3,3 V**. Son régulateur était mort aussi.
@@ -109,6 +110,13 @@ Le mécanisme exact n'a jamais été prouvé ; la concurrence entre les deux cœ
 
 **Épilogue :** un commit ultérieur a supprimé la ligne par accident. Les échecs sont revenus. Elle porte désormais un grand commentaire demandant de ne pas y toucher.
 
+### 7. Les lumières en retard
+L'éclairage du PC pouvait réagir près d'une minute après l'appel. OpenRGB semblait coupable : le script a donc affiché deux durées. La première image partait en 0,0 s, mais le message lui-même arrivait avec 14 à 50 s de retard.
+
+Le script lisait le flux ntfy par blocs de 512 octets. Une petite notification pouvait attendre dans le tampon que d'autres données la poussent, comme le signal de maintien envoyé par ntfy toutes les 45 s.
+
+**Solution :** lire le flux au fil de l'eau (`chunk_size=1`) et le demander sans compression.
+
 ### Aussi à savoir
 - **La mise à l'heure prenait de 2 à 27 s.** Le client SNTP intégré n'était pas réglable (précompilé), un petit client NTP non bloquant le remplace.
 - **Discord a laissé place à [ntfy](https://ntfy.sh).** La livraison différée confie le rappel au serveur, et l'interrogation répétée disparaît. L'ancienne version est sous le tag `legacy-discord-notifier`.
@@ -143,11 +151,11 @@ Les entrées se raccordent à la masse et utilisent les résistances internes. L
 
 ## Façade
 
-<div align="center"><img src="design/panel_design_docs.png" alt="Visuel de la façade" width="600"></div>
+<div align="center"><img src="design/panel_design_docs.png" alt="Visuel de la façade" width="500"></div>
 
 Une impression sous des couvertures de reliure transparentes, maintenue par les collerettes des boutons. Bien plus simple à découper que du plexiglas.
 
-Fichiers : [PDF avec les cotes](design/panel_design.pdf) · [source modifiable](design/panel_design.pptx) · écrans dessinés avec [Lopaka](https://lopaka.app/editor/37020/76664).
+Fichiers : [PDF avec les cotes](design/panel_design.pdf) · [source modifiable](design/panel_design.pptx) · écrans dessinés avec Lopaka : [[1]](https://lopaka.app/gallery/37020/76664) [[2]](https://lopaka.app/gallery/50851/102560)
 
 Course du drapeau : [calcul Desmos](https://www.desmos.com/calculator/7kduptaq1a).
 
