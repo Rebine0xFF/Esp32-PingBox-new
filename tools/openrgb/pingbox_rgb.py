@@ -30,7 +30,7 @@ from openrgb import OpenRGBClient
 from openrgb.utils import RGBColor
 
 TAG_PREFIX = "pingbox-"
-FRAME_RATE = 30
+FRAME_RATE = 15
 DIRECT_MODE_NAMES = ("direct", "static", "custom")   # modes that accept per-LED colors
 DEFAULT_PERIODS = {"flash": 0.6, "pulse": 2.0, "rainbow": 4.0}
 
@@ -199,24 +199,29 @@ class RGBController:
             print("[rgb] devices restored")
 
     @staticmethod
-    def _apply(devices, frame_fn, t, brightness):
+    def _apply(devices, frame_fn, t, brightness, last_sent):
         cache = {}
         for device in devices:
             n = len(device.leds)
             if n not in cache:
                 frame = frame_fn(t, n)
                 if isinstance(frame, tuple):
-                    cache[n] = RGBColor(*scale(frame, brightness))
+                    cache[n] = scale(frame, brightness)
                 else:
-                    cache[n] = [RGBColor(*scale(c, brightness)) for c in frame]
+                    cache[n] = [scale(c, brightness) for c in frame]
             frame = cache[n]
+            # Send only changes: queued updates make slow hardware lag behind.
+            if last_sent.get(device.id) == frame:
+                continue
+            last_sent[device.id] = frame
             if isinstance(frame, list):
-                device.set_colors(frame, fast=True)
+                device.set_colors([RGBColor(*c) for c in frame], fast=True)
             else:
-                device.set_color(frame, fast=True)
+                device.set_color(RGBColor(*frame), fast=True)
 
     def _run(self, event, params, frame_fn, stop):
         try:
+            requested = time.monotonic()
             devices = self._devices()
             if self._snapshot is None:
                 self._snapshot = self._take_snapshot(devices)
@@ -228,8 +233,13 @@ class RGBController:
                   f"{duration:g}s on {len(usable)} device(s)")
 
             start = time.monotonic()
+            last_sent = {}
+            first_frame = True
             while not stop.is_set() and time.monotonic() - start < duration:
-                self._apply(usable, frame_fn, time.monotonic() - start, brightness)
+                self._apply(usable, frame_fn, time.monotonic() - start, brightness, last_sent)
+                if first_frame:
+                    first_frame = False
+                    print(f"[rgb] first frame sent after {time.monotonic() - requested:.1f}s")
                 stop.wait(1.0 / FRAME_RATE)
 
             if not stop.is_set():        # a newer event keeps the snapshot and takes over
@@ -284,6 +294,8 @@ class RGBController:
 def handle_message(cfg, ctrl, msg):
     cfg.refresh()
     tags = msg.get("tags") or []
+    if "time" in msg:
+        print(f"[ntfy] received {time.time() - msg['time']:.0f}s after publication")
     event = next((t[len(TAG_PREFIX):] for t in tags if t.startswith(TAG_PREFIX)), None)
     print(f"[ntfy] {event or 'untagged'}: {msg.get('message', '')}")
     if event:
@@ -299,8 +311,9 @@ def listen(cfg, ctrl):
         g = cfg.data.get("general", {})
         url = f"{g.get('server', 'https://ntfy.sh').rstrip('/')}/{g['topic']}/json"
         try:
+            # ntfy sends a keepalive every 45 s
             with requests.get(url, params={"since": last_time}, stream=True,
-                              timeout=(10, 90)) as resp:
+                              timeout=(10, 60)) as resp:
                 resp.raise_for_status()
                 print(f"[ntfy] listening on topic '{g['topic']}'")
                 backoff = 1
